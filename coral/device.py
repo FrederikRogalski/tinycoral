@@ -1,6 +1,8 @@
 # Edge TPU (Coral USB, "beagle") driver in pure python, mirrors libedgetpu driver/usb/usb_driver.cc DoOpen() in single-endpoint mode
 from __future__ import annotations
-import struct, time, os, fcntl, pathlib
+import struct, time, os, pathlib
+try: import fcntl
+except ImportError: import msvcrt   # windows
 from coral.usbdev import USBDevice
 from coral.dfu import ensure_firmware, APP_VID, APP_PID
 from coral.regs import REGS
@@ -31,8 +33,13 @@ class EdgeTPU:
     # one process at a time: two drivers on the same endpoints hang it. After a failed transfer: no USB port reset (it makes a
     # wedged stick vanish until it is replugged), only a chip re-initialization that a canary program has to confirm
     self.lock = open(LOCK, "a+")
-    try: fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError: raise RuntimeError(f"the Coral is in use by another process ({LOCK.read_text().strip()})") from None
+    try:
+      if os.name == "nt":
+        # windows range locks are mandatory (they refuse reads too): lock a byte past the text, not the text itself
+        self.lock.seek(1 << 30)
+        msvcrt.locking(self.lock.fileno(), msvcrt.LK_NBLCK, 1)
+      else: fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise RuntimeError(f"the Coral is in use by another process ({LOCK.read_text().strip()})") from None
     self.lock.seek(0)
     self.lock.truncate()
     self.lock.write(f"pid {os.getpid()}")
