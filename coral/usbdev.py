@@ -1,6 +1,7 @@
 # libusb through tinygrad's bindings: control and bulk transfers, and AsyncBatch, which queues all of a program's transfers at once
-import ctypes, functools, time
-from tinygrad.runtime.autogen import libusb
+import ctypes, functools, os, time
+WIN = os.name == "nt"   # windows: WinUSB answers with the same names (coral/usbwin.py, imported at the end), no libusb
+if not WIN: from tinygrad.runtime.autogen import libusb
 from tinygrad.runtime.support import c
 from tinygrad.helpers import DEBUG
 
@@ -78,12 +79,13 @@ class _Transfer(ctypes.Structure):
               ("timeout", ctypes.c_uint32), ("status", ctypes.c_int32), ("length", ctypes.c_int32), ("actual_length", ctypes.c_int32),
               ("callback", ctypes.c_void_p), ("user_data", ctypes.c_void_p), ("buffer", ctypes.c_void_p), ("num_iso_packets", ctypes.c_int32)]
 _CB = ctypes.CFUNCTYPE(None, ctypes.POINTER(_Transfer))
-_lib = ctypes.CDLL(libusb.dll._name)
-_lib.libusb_alloc_transfer.restype = ctypes.POINTER(_Transfer)
-_lib.libusb_alloc_transfer.argtypes = [ctypes.c_int]
-_lib.libusb_submit_transfer.argtypes = [ctypes.POINTER(_Transfer)]
-_lib.libusb_cancel_transfer.argtypes = [ctypes.POINTER(_Transfer)]
-_lib.libusb_handle_events_completed.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+if not WIN:
+  _lib = ctypes.CDLL(libusb.dll._name)
+  _lib.libusb_alloc_transfer.restype = ctypes.POINTER(_Transfer)
+  _lib.libusb_alloc_transfer.argtypes = [ctypes.c_int]
+  _lib.libusb_submit_transfer.argtypes = [ctypes.POINTER(_Transfer)]
+  _lib.libusb_cancel_transfer.argtypes = [ctypes.POINTER(_Transfer)]
+  _lib.libusb_handle_events_completed.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
 
 class AsyncBatch:
   """reusable set of transfer structs; run([(ep, data_or_len), ...]) -> list of received bytes (None for OUTs)"""
@@ -142,3 +144,5 @@ class AsyncBatch:
       if t.status != 0: raise RuntimeError(f"transfer on ep {ep:#x} failed with status {t.status}")
       out.append(bytes(self.bufs[i][:got[i]]) if ep & 0x80 else None)
     return out
+
+if WIN: from coral.usbwin import find, wait_for, USBDevice, AsyncBatch   # noqa: E402  (same names, same rules)

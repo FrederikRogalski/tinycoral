@@ -3,7 +3,8 @@
 #   .venv/bin/python bench/hw_session.py [step ...]        results -> bench/hw_session/<step>.txt
 import sys, os, subprocess, pathlib, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT, PY = ROOT / "bench" / "hw_session", str(ROOT / ".venv" / "bin" / "python")
+venv_py = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+OUT, PY = ROOT / "bench" / "hw_session", str(venv_py) if venv_py.exists() else sys.executable   # a venv elsewhere: the one running this
 ALIVE = [PY, "-c", "from coral.device import EdgeTPU; t = EdgeTPU(); print('alive', hex(t.read32('scu_ctrl_0')))"]
 LLM = ["1", "8", "32", "128", "256"]
 STEPS = {

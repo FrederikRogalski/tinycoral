@@ -77,6 +77,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e tinygrad-src -e .   # tinyg
 brew install libusb                                                      # or your distro's libusb
 git clone https://github.com/google-coral/libedgetpu ref/libedgetpu      # the USB firmware the driver uploads, and the register map
 ```
+On Windows (Python 3.12, LLVM's clang on the PATH for the host kernels): no libusb, `coral/usbwin.py` talks to the stick through WinUSB, and `python -m coral.install` copies the device file where a symlink would need a privilege.
 - **Models:** `models/stories15M.bin` and `models/tokenizer.bin` from karpathy/llama2.c. MNIST and CIFAR-10 train with tinygrad: `python examples/mnist.py train`, `python examples/cifar.py train`.
 - **Offline tests:** `python -m coral.codegen.fc` (`.conv`, `.conv2d`, `.chain`, `.eltops`, `.fused`, `.attention`, `.attention_block`, `.layer`) compare our programs byte for byte with edgetpu_compiler's, `MOCKCORAL=1 python test/test_select.py` (and `test_select_conv.py`, `test_select_glue.py`) run the backend against the numpy model, `python test/test_isa.py` and `test/test_eltwise.py` check the decoded instructions. They need `pip install -e .[tools]`, `git clone https://github.com/google-coral/edgetpu ref/edgetpu` (the compiler) and Docker, which runs the x86-64 compiler; results are cached in `.compile/`. Docker is needed for nothing else.
 - **On the device:** the `test/test_hw_*.py` files, or `python bench/hw_session.py` for the tests and benchmarks one by one. `MOCKCORAL=1` swaps the device for numpy models (bit-exact for matmuls and convs, float math for the fused blocks).
@@ -85,7 +86,7 @@ git clone https://github.com/google-coral/libedgetpu ref/libedgetpu      # the U
 - Through tinygrad (`DEV=CORAL`): quantized matmuls and convolutions, fused FFN and classifier blocks, and whole CNNs as one program. Activations, attention, norms and RoPE run on the host. The whole-transformer program (`examples/stories_chip.py`) runs outside tinygrad's scheduler for now.
 - Whole-network programs cover chains of VALID stride-1 convolutions (odd kernels up to 5x5), 2x2 max pools and a final linear layer. Other chains run layer by layer.
 - At batch 1 the matmul path is bound by USB round trips and host overhead: about tinygrad's single-core CPU speed. Device→host USB is ~55 MB/s, so designs that keep data on chip win.
-- Developed and measured on macOS with one Coral USB Accelerator. The device is used by one process at a time; after a stalled program the driver re-initializes the chip and checks it with a canary program.
+- Developed and measured on macOS with one Coral USB Accelerator. The device is used by one process at a time; after a stalled program the driver re-initializes the chip and checks it with a canary program. On Windows (one PC, WinUSB) the same hardware tests pass and MobileNet v1 runs at the speed it has with libedgetpu; there the firmware only started after a port restart by an administrator.
 
 ## Credits
 - geohot's [edgetpuxray](https://github.com/geohot/edgetpuxray) and streams: the first map of this territory.
