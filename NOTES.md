@@ -24,6 +24,7 @@ The reference behind the code. `docs/ARCHITECTURE.md` explains the chip and `doc
 - **Wedging** (`coral/device.py` guards against it: one process at a time via `.coral.lock`; no automatic port reset):
   - **A stalled program can be recovered without a replug.** Its output never comes, but the usb firmware still answers control transfers. Draining both IN pipes and running the open sequence again brings the chip back.
   - After a failed transfer, `.coral.hung` makes the next `EdgeTPU()` do exactly that. Then a canary program (MNIST's first conv, `coral/recover.py`) must come back bit-exact before the marker is cleared.
+  - Every path that runs a program does it inside `coral.device.running`, which writes the marker. What can't run (a scratch DMA, a wrong input size) is refused before the first transfer, because giving up halfway stalls the chip too.
   - If the firmware doesn't answer (the deadlock below), only a replug helps.
   - Tracing a program with big DMAs while halted wedges the firmware.
   - A USB port reset on a wedged stick makes it vanish until a replug.

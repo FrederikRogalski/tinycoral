@@ -113,7 +113,7 @@ def run_loop(tpu, exe:Executable, inputs:list[bytes], prog:bytes|None=None) -> l
   """device: the looped program once, then per frame OUT its input DMA(s) and IN its output DMA(s), in hint order (the single-endpoint
   rule: no OUT while an IN is pending), and the completion interrupt once. Parameters must be resident (run the PARAMETER_CACHING
   executable first); programs with streamed parameters or scratch DMAs are refused."""
-  from coral.device import TAG_INSTRUCTIONS, TAG_INPUT, TAG_INT0
+  from coral.device import running, TAG_INSTRUCTIONS, TAG_INPUT, TAG_INT0
   assert len(exe.bitstreams) == 1, "one chunk only"
   prog = prog or looped(exe.bitstreams[0].data, len(inputs))[0]
   in_hints = [h for h in exe.hints if h.kind == "dma" and h.direction == "INFEED"]
@@ -121,12 +121,13 @@ def run_loop(tpu, exe:Executable, inputs:list[bytes], prog:bytes|None=None) -> l
   assert in_hints and all(h.desc == "INPUT" for h in in_hints), "streamed parameters: not loopable"
   assert all(h.desc == "OUTPUT" for h in out_hints), "scratch DMAs: not loopable"
   need = frame_size(exe)
-  tpu.send(TAG_INSTRUCTIONS, prog)
+  for x in inputs: assert len(x) == need, f"a frame has {len(x)} bytes, the executable's inputs need {need}"   # before the loop starts
   outs = []
-  for x in inputs:
-    assert len(x) == need, f"a frame has {len(x)} bytes, the executable's inputs need {need}"
-    for h in in_hints: tpu.send(TAG_INPUT, x[h.offset:h.offset + h.size])
-    outs.append(b"".join(tpu.read_output(h.size) for h in out_hints))
-  tag, _, _ = tpu.read_event()
-  assert tag == TAG_INT0, f"expected the completion interrupt, got tag {tag}"
+  with running(f"{len(inputs)} frames of {exe.type} {exe.name!r}"):
+    tpu.send(TAG_INSTRUCTIONS, prog)
+    for x in inputs:
+      for h in in_hints: tpu.send(TAG_INPUT, x[h.offset:h.offset + h.size])
+      outs.append(b"".join(tpu.read_output(h.size) for h in out_hints))
+    tag, _, _ = tpu.read_event()
+    assert tag == TAG_INT0, f"expected the completion interrupt, got tag {tag}"
   return outs

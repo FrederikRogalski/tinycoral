@@ -26,4 +26,4 @@ def recover(tpu) -> bool:
   try:
     tpu.recover()
     return canary(tpu)
-  except RuntimeError: return False
+  except (RuntimeError, AssertionError, TimeoutError): return False

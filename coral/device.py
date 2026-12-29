@@ -1,6 +1,6 @@
 # Edge TPU (Coral USB, "beagle") driver in pure python, mirrors libedgetpu driver/usb/usb_driver.cc DoOpen() in single-endpoint mode
 from __future__ import annotations
-import struct, time, os, pathlib
+import contextlib, struct, time, os, pathlib
 try: import fcntl
 except ImportError: import msvcrt   # windows
 from coral.usbdev import USBDevice
@@ -27,6 +27,14 @@ def mark_hung(why:str):
   """a transfer failed: the device may be hung. The next EdgeTPU() re-initializes the chip and runs a canary program
   (coral/recover.py); if the firmware doesn't answer or the canary fails, it refuses until a person replugs the stick"""
   HUNG.write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} pid {os.getpid()}: {why}\n")
+
+@contextlib.contextmanager
+def running(what:str):
+  """around a program's transfers: if one fails, the chip is left waiting for the rest of the program, so mark it hung"""
+  try: yield
+  except (RuntimeError, AssertionError) as e:
+    mark_hung(f"{what}: {e}")
+    raise
 
 class EdgeTPU:
   def __init__(self, clock:str=os.getenv("CORAL_CLOCK", "high")):
