@@ -75,11 +75,11 @@ class CoralFFN:
     return self.w2(h[..., :self.hidden].silu() * h[..., self.hidden:])
 
 def fuse_qkv(weights, cfg):
-  # rows interleaved per head [q_h, k_h, v_h], as extra/models/llama.py expects with WQKV (n_rep=1)
-  hd, nh, out = cfg["dim"] // cfg["n_heads"], cfg["n_heads"], dict(weights)
+  # rows interleaved per key/value head [its query heads, k_h, v_h], as extra/models/llama.py expects with WQKV
+  dim, nkv, out = cfg["dim"], cfg["n_kv_heads"], dict(weights)
   for l in range(cfg["n_layers"]):
     p = f"layers.{l}.attention."
-    out[p+"wqkv.weight"] = np.stack([weights[p+f"w{x}.weight"].reshape(nh, hd, -1) for x in "qkv"], axis=1).reshape(3*nh*hd, -1)
+    out[p+"wqkv.weight"] = np.concatenate([weights[p+f"w{x}.weight"].reshape(nkv, -1, dim) for x in "qkv"], axis=1).reshape(-1, dim)
   return out
 
 def build(cfg, weights, linear, jit:bool):
@@ -107,9 +107,11 @@ CALIB = ("Once upon a time there was a little girl named Lily. She loved to play
          "Tom had a red ball. He liked to throw it high in the sky. One day the ball got stuck in a tree.")
 
 def calibrate(cfg, weights, calib_text:str, tok:Tokenizer) -> dict[str, tuple[float, float, float, float]]:
-  """(lo_in, hi_in, lo_out, hi_out) of every matmul, from running the float model over calib_text (cached in models/)"""
+  """(lo_in, hi_in, lo_out, hi_out) of every matmul, from running the float model over calib_text (cached in models/, per checkpoint and text)"""
   import json, hashlib
-  cache = ROOT / "models" / f"calib_{hashlib.sha1(calib_text.encode()).hexdigest()[:12]}.json"
+  key = hashlib.sha1(f"{sorted(cfg.items())} {calib_text}".encode())
+  for k in sorted(weights): key.update(np.ascontiguousarray(weights[k]))
+  cache = ROOT / "models" / f"calib_{key.hexdigest()[:12]}.json"
   if cache.exists(): return {k: tuple(v) for k, v in json.loads(cache.read_text()).items()}
   calib = build(cfg, weights, CalibLinear, jit=False)
   cout = CalibLinear(cfg["dim"], cfg["vocab_size"]); cout.weight = calib.output.weight; calib.output = cout
