@@ -145,4 +145,4 @@ class AsyncBatch:
       out.append(bytes(self.bufs[i][:got[i]]) if ep & 0x80 else None)
     return out
 
-if WIN: from coral.usbwin import find, wait_for, USBDevice, AsyncBatch   # noqa: E402  (same names, same rules)
+if WIN: from coral.usbwin import find, wait_for, USBDevice, AsyncBatch   # noqa: E402, F401  (same names, same rules)

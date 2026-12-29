@@ -78,7 +78,6 @@ class Chip:
     self.times = {"tpu": [], "host": []}
     if mock: return
     from coral.device import EdgeTPU
-    from coral.runtime import run_executable
     pl = LY.plan(self.L)
     self.progs = programs(list(range(1, max_pos + 1)), qm, qb, pl, local=local)
     self.exes = {P: LY.model_executables(pc, bss, io)[1] for P, (pc, bss, io) in self.progs.items()}

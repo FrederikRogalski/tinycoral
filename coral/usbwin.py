@@ -236,8 +236,8 @@ class AsyncBatch:
           inflight.remove(i)
           if not ep & 0x80: continue
           got[i] += x.moved.value
-          if got[i] < d: submit(i); continue     # a short packet ended one device dma: the rest of this output is still coming
-          out[i] = bytes(self.bufs[i][:got[i]])
+          if got[i] < d: submit(i)               # a short packet ended one device dma: the rest of this output is still coming
+          else: out[i] = bytes(self.bufs[i][:got[i]])
         if inflight: self._wait(inflight, ops)
     except RuntimeError:
       # a transfer failed: cancel everything still in flight before anybody touches the device again (a pending bulk OUT the chip
