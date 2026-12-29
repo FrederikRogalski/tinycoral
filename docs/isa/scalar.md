@@ -482,5 +482,5 @@ Facts measured on the stick (2026-10-19), all bit-exact against the normal path:
   memory, 256 KiB instruction memory in 16-bit fields). A 15 834-word straight-line program runs, a 23 738-word one wedges the chip.
   Chunk k+1 of a multi-chunk program is accepted only after chunk k has finished: no prefetch, so instruction upload never overlaps
   compute. Beagle has no instruction base register and no shared-memory partitions (`base_and_bound_unit_size_bytes` = 0).
-- Google's MobileNet v1 (14 114 -> 14 118 words): 3.94 -> 3.43 ms/frame. The saving is the instruction upload, words x 16 B at
+- Google's MobileNet v1 (google-coral/test_data's build, 14 114 -> 14 118 words): 3.94 -> 3.43 ms/frame. The saving is the instruction upload, words x 16 B at
   ~320 MB/s; the per-frame input and output DMAs remain.

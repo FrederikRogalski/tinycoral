@@ -15,8 +15,9 @@
 #
 # Limits: one chunk (the instruction memory holds 16 384 words, 256 KB: the loop body, prologue and epilogue must fit; the 15-bit
 # branch offset reaches the whole memory), no streamed parameters and no scratch DMAs in the program, no control flow of its own.
-# Measured on the stick (2026-10-19): bit-exact for Google's MobileNet v1 (14 114 -> 14 118 words, 3.94 -> 3.43 ms/frame), 1-D relu
-# x1000, 3x3 convs, SiLU backbones up to 15 808 body words, and 640x480 two-input YUV420 YOLOv5n detectors (5-8k words, 20 frames).
+# Measured on the stick (2026-10-19): bit-exact for Google's MobileNet v1 (google-coral/test_data's build, 14 114 -> 14 118 words,
+# 3.94 -> 3.43 ms/frame; the 4 748-word build of google-coral/edgetpu has hardware loops of its own and is refused), 1-D relu x1000,
+# 3x3 convs, SiLU backbones up to 15 808 body words, and 640x480 two-input YUV420 YOLOv5n detectors (5-8k words, 20 frames).
 from __future__ import annotations
 from coral.isa import opcode, WORD
 from coral.isa import scalar as SC
@@ -44,6 +45,9 @@ def regs_written(words:list[int]) -> set[int]:
   return out
 
 def _flat(part:list[tuple[int, list[int]]]) -> list[int]: return [w for _, ws in part for w in ws]
+def _descriptors(part:list[tuple[int, list[int]]]) -> list[tuple[int, int]]:
+  """(tag, length) of the host DMAs a part of the program issues; only whole instructions are decoded, never payload words"""
+  return SC.dma_seqs(CORE.words([ws[0] for _, ws in part if opcode(ws[0]) == 0x20]))
 
 def looped(bitstream:bytes, frames:int, counter_reg:int|None=None, body_start:int=1) -> tuple[bytes, dict]:
   """the program of one chunk, with instructions body_start .. the one before sync_final repeated `frames` times
@@ -63,8 +67,7 @@ def looped(bitstream:bytes, frames:int, counter_reg:int|None=None, body_start:in
   assert -(1 << 14) <= branch_off < 0, f"a body of {len(body)} words is too long for the 15-bit branch"
   new = prologue + [CORE.movi(r, frames)] + body + tail + [CORE.branch(branch_off)] + epilogue
   info = dict(body_words=len(body), total_words=len(new) + 2, counter_reg=r, branch_off=branch_off,
-              body_descriptors=SC.dma_seqs(CORE.words([w for w in body if opcode(w) == 0x20])),
-              epilogue_descriptors=SC.dma_seqs(CORE.words([w for w in epilogue if opcode(w) == 0x20])))
+              body_descriptors=_descriptors(ins[body_start:b1]), epilogue_descriptors=_descriptors(ins[b1:-1]))
   return SC.program(new), info
 
 def check(prog:bytes, frames:int, info:dict) -> dict:
