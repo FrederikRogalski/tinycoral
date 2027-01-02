@@ -89,7 +89,8 @@ On Windows (Python 3.12, LLVM's clang on the PATH for the host kernels): no libu
 - Whole-network programs cover chains of VALID stride-1 convolutions (odd kernels up to 5x5), 2x2 max pools and a final linear layer. Other chains run layer by layer.
 - Programs that spill to host memory (scratch DMAs, as in DeepLab for Cityscapes from google-coral/test_data) are not supported. They are refused before anything is sent.
 - At batch 1 the matmul path is bound by USB round trips and host overhead: about tinygrad's single-core CPU speed. Device→host USB is ~55 MB/s, so designs that keep data on chip win.
-- Developed and measured on macOS with one Coral USB Accelerator. The device is used by one process at a time; after a stalled program the driver re-initializes the chip and checks it with a canary program. On Windows (one PC, WinUSB) the same hardware tests pass and MobileNet v1 runs at the speed it has with libedgetpu; there the firmware only started after a port restart by an administrator.
+- Developed and measured on macOS with one Coral USB Accelerator. The maintainer no longer has a stick: changes since 2026-12-29 are only tested offline, reports from real hardware are welcome.
+- The device is used by one process at a time; after a stalled program the driver re-initializes the chip and checks it with a canary program. On Windows (one PC, WinUSB) the same hardware tests pass and MobileNet v1 runs at the speed it has with libedgetpu; there the firmware only started after a port restart by an administrator.
 
 ## Credits
 - geohot's [edgetpuxray](https://github.com/geohot/edgetpuxray) and streams: the first map of this territory.
